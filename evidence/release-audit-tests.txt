@@ -1,0 +1,7 @@
+PASS coordinate validation, address-based ETA, coordinate change invalidates preview
+PASS profile ABA: restoring budget/address cannot resurrect consent
+PASS multi-allergen natural-language exclusions and aliases
+PASS unknown allergy coverage fails closed in MCP and chat
+PASS ambiguous multi-item quantity edit does not mutate cart
+PASS exported receipt verified, tampering and cross-account access rejected via REST and MCP
+ALL 6 RELEASE AUDIT CHECKS PASSED

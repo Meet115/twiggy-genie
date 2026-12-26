@@ -1,0 +1,10 @@
+PASS typed read-only comparison with distinct objective labels and retained filters
+PASS owner-scoped one-use decision, exact dish selection, separate order consent, replay blocked
+PASS stale board cannot mutate cart
+PASS impossible exact dish recovery with explicit substitute consent and two high-value confirmations
+PASS current allergy profile revalidated at selection
+PASS restaurant closure between comparison and selection
+PASS atomic MCP add and preview enforce explicit constraints and expected cart state
+PASS inline allergy remains binding on later quantity edits and checkout
+PASS explicit cancellation revokes confirmation at backend, not only chat state
+ALL 9 DECISION BOARD CHECKS PASSED

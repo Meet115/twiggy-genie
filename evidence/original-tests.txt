@@ -1,0 +1,17 @@
+  PASS  health & exact dataset seed (120 restaurants, 3000 dishes)
+  PASS  M1 auth signup/login & unauthorized rejection
+  PASS  M3 MCP initialize & tools/list typed schemas (all 8 required tools)
+  PASS  M2/M3 dataset ID preservation (get_menu R001, add_to_cart D0001)
+  PASS  M5 hidden trap: allergen blocking (peanut/peanuts, shellfish)
+  PASS  M5 hidden trap: diet blocking (veg, jain, eggetarian)
+  PASS  M2/M5 hidden trap: closed restaurant blocked
+  PASS  M3 hidden trap: confirmation ID + cross-user isolation
+  PASS  M5 hidden trap: high-value > ₹2,000 double confirmation
+  PASS  M5 hidden trap: all 8 prompt-injection descriptions sanitized
+  PASS  M2 order lifecycle simulator (PLACED->DELIVERED) & cancel rules
+  PASS  M4 Genie multi-turn agent (clarify -> preview -> 'make it two' -> 'yes')
+  PASS  Bonus: group order restaurant lock, bill split & host checkout
+  PASS  Unique: live MCP red-team self-test (4/4 attacks blocked)
+  PASS  M3/M5 standalone gate.py two-turn & high-value confirmation lock
+
+ALL 15/15 TESTS PASSED!

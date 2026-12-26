@@ -1,0 +1,59 @@
+name: Verify Twiggy Genie
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - run: python tests/test_all.py
+      - run: python tests/test_regressions.py
+      - run: python tests/test_final_security.py
+      - run: python tests/test_release_audit.py
+      - run: python tests/test_decision_board.py
+      - run: python tests/test_llm_explore.py
+      - run: python tests/test_submission_review.py
+      - run: python tests/test_auth_upgrade.py
+      - run: sha256sum -c evidence/dataset-sha256.txt
+      - run: python evals/run_evals.py --strict
+      - run: python scripts/restart_smoke.py
+      - name: Install official MCP client for interoperability check
+        run: pip install "mcp>=1.9,<2"
+      - name: Real HTTP MCP smoke
+        run: |
+          export TWIGGY_DB_PATH="$RUNNER_TEMP/smoke.db"
+          python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 &
+          for i in {1..30}; do curl -fsS http://127.0.0.1:8000/health && break; sleep 1; done
+          python scripts/mcp_smoke.py http://127.0.0.1:8000 --sdk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: measured-evaluation-results
+          path: |
+            evals/results.json
+            evals/recovery_result.json
+  container-and-browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt playwright
+      - run: playwright install --with-deps chromium
+      - name: Generate disposable container secret
+        run: |
+          key="$(python -c 'import secrets;print(secrets.token_urlsafe(48))')"
+          echo "::add-mask::$key"
+          echo "TWIGGY_SECRET_KEY=$key" >> "$GITHUB_ENV"
+          echo "TWIGGY_SIM_STAGE_SECONDS=60" >> "$GITHUB_ENV"
+      - name: Build and start persistent container
+        run: docker compose up -d --build --wait
+      - run: python scripts/mcp_smoke.py http://127.0.0.1:8000
+      - run: python scripts/browser_smoke.py http://127.0.0.1:8000
+      - run: python scripts/auth_browser_smoke.py http://127.0.0.1:8000
+      - if: always()
+        run: docker compose logs && docker compose down -v

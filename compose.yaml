@@ -1,0 +1,22 @@
+services:
+  twiggy:
+    build: .
+    ports:
+      - "${TWIGGY_HOST_PORT:-8000}:8000"
+    environment:
+      TWIGGY_SECRET_KEY: ${TWIGGY_SECRET_KEY:?Set a stable random TWIGGY_SECRET_KEY in .env}
+      TWIGGY_DB_PATH: /var/lib/twiggy/twiggy.db
+      TWIGGY_SIM_STAGE_SECONDS: ${TWIGGY_SIM_STAGE_SECONDS:-8.0}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+    volumes:
+      - twiggy-data:/var/lib/twiggy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,json; assert json.load(urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3))['status']=='ok'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+volumes:
+  twiggy-data:

@@ -1,0 +1,2 @@
+PASS persistent token, isolated cart, durable high-value challenge and single-use confirmation across restart
+PASS persisted order, signed safety passport and owner-only cancellation across restart

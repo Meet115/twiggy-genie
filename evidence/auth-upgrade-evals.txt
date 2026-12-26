@@ -1,0 +1,17 @@
+{
+  "total_intents": 40,
+  "passed": 39,
+  "failed": 1,
+  "task_success_rate_pct": 97.5,
+  "total_constraint_violations": 0,
+  "avg_tool_calls": 2.98,
+  "avg_latency_ms": 24.9,
+  "p95_latency_ms": 37.66,
+  "total_estimated_cost_usd": 0.0,
+  "mode": "offline deterministic, full confirmation turns where feasible; in-process ASGI transport",
+  "handled_with_recovery": 40,
+  "recovery_scenarios": 1,
+  "recovery_passed": 1,
+  "recovery_metric_note": "Includes explicit synthetic substitute acceptance; not exact supplied-intent success."
+}
+FAIL 5: ['required_high_value_scenario_not_reached'] []

@@ -1,0 +1,9 @@
+PASS strict MCP input schema (no string boolean/quantity coercion)
+PASS impossible request, explicit single-constraint relaxation, cart isolation
+PASS address change invalidates old preview
+PASS high-value direct true cannot bypass separate server challenge
+PASS expired confirmation rejection
+PASS current profile revalidation at checkout and quantity edit
+PASS retained budget on multi-turn edit
+PASS actual tool trace and SSE response contract
+ALL 8 REGRESSION CHECKS PASSED

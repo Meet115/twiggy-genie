@@ -1,0 +1,6 @@
+data/README.md: OK
+data/dishes.csv: OK
+data/dishes.json: OK
+data/intents.json: OK
+data/restaurants.csv: OK
+data/restaurants.json: OK

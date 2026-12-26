@@ -1,0 +1,22 @@
+# Optional PAID blueprint. Review compute and disk charges before approving deployment.
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /health
+    disk:
+      name: twiggy-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: TWIGGY_SECRET_KEY
+        generateValue: true
+      - key: TWIGGY_DB_PATH
+        value: /var/data/twiggy.db
+      - key: TWIGGY_SIM_STAGE_SECONDS
+        value: "8.0"
+      - key: PYTHON_VERSION
+        value: "3.11.11"

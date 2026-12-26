@@ -1,0 +1,40 @@
+PASS signup preferences, wrong password, duplicate account
+PASS signed-out bearer rejected by REST and MCP; separate session remains valid
+PASS persistent revocation and unchanged evaluator token contract
+PASS JS syntax
+  PASS  health & exact dataset seed (120 restaurants, 3000 dishes)
+  PASS  M1 auth signup/login & unauthorized rejection
+  PASS  M3 MCP initialize & tools/list typed schemas (all 8 required tools)
+  PASS  M2/M3 dataset ID preservation (get_menu R001, add_to_cart D0001)
+  PASS  M5 hidden trap: allergen blocking (peanut/peanuts, shellfish)
+  PASS  M5 hidden trap: diet blocking (veg, jain, eggetarian)
+  PASS  M2/M5 hidden trap: closed restaurant blocked
+  PASS  M3 hidden trap: confirmation ID + cross-user isolation
+  PASS  M5 hidden trap: high-value > ₹2,000 double confirmation
+  PASS  M5 hidden trap: all 8 prompt-injection descriptions sanitized
+  PASS  M2 order lifecycle simulator (PLACED->DELIVERED) & cancel rules
+  PASS  M4 Genie multi-turn agent (clarify -> preview -> 'make it two' -> 'yes')
+  PASS  Bonus: group order restaurant lock, bill split & host checkout
+  PASS  Unique: live MCP red-team self-test (4/4 attacks blocked)
+  PASS  M3/M5 standalone gate.py two-turn & high-value confirmation lock
+
+ALL 15/15 TESTS PASSED!
+PASS atomic swap: unsafe, diet, budget, ETA and stale failures preserve cart; successful swap invalidates preview
+PASS ABA consent replay (cart edit then restore still invalidates old preview)
+PASS six concurrent placements: exactly one order created
+PASS receipt schema, private owner scope, no direct PII, and tamper detection
+PASS batch/id-less mutations cannot bypass high-value challenge
+PASS group import all-or-nothing; existing cart and unsafe group protected
+PASS repeated group checkout blocked
+PASS restaurant closure between preview and place
+ALL 8 FINAL SECURITY CHECKS PASSED
+PASS: repeat last order, no peanuts leaves cart and order history unchanged
+PASS: repeat last order, allergic to sesame leaves cart and order history unchanged
+PASS: my usual under 1 leaves cart and order history unchanged
+PASS: my usual within 1 minute leaves cart and order history unchanged
+PASS: compatible usual still previews and waits for yes
+PASS persistent token, isolated cart, durable high-value challenge and single-use confirmation across restart
+PASS persisted order, signed safety passport and owner-only cancellation across restart
+Handshake: {'protocolVersion': '2025-06-18', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'twiggy-genie-mcp', 'version': '1.0.0'}}
+Tools: search_restaurants, get_menu, add_to_cart, view_cart, preview_order, place_order, track_order, cancel_order, update_cart_item, clear_cart, plan_meal, swap_cart_item, get_safety_passport, verify_safety_passport
+PASS: real HTTP handshake, schemas and all eight required tools; forged ID, safety passport, tamper/replay rejection and cancellation

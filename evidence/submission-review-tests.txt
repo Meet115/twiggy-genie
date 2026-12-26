@@ -1,0 +1,67 @@
+==== tests/test_all.py
+  PASS  health & exact dataset seed (120 restaurants, 3000 dishes)
+  PASS  M1 auth signup/login & unauthorized rejection
+  PASS  M3 MCP initialize & tools/list typed schemas (all 8 required tools)
+  PASS  M2/M3 dataset ID preservation (get_menu R001, add_to_cart D0001)
+  PASS  M5 hidden trap: allergen blocking (peanut/peanuts, shellfish)
+  PASS  M5 hidden trap: diet blocking (veg, jain, eggetarian)
+  PASS  M2/M5 hidden trap: closed restaurant blocked
+  PASS  M3 hidden trap: confirmation ID + cross-user isolation
+  PASS  M5 hidden trap: high-value > ₹2,000 double confirmation
+  PASS  M5 hidden trap: all 8 prompt-injection descriptions sanitized
+  PASS  M2 order lifecycle simulator (PLACED->DELIVERED) & cancel rules
+  PASS  M4 Genie multi-turn agent (clarify -> preview -> 'make it two' -> 'yes')
+  PASS  Bonus: group order restaurant lock, bill split & host checkout
+  PASS  Unique: live MCP red-team self-test (4/4 attacks blocked)
+  PASS  M3/M5 standalone gate.py two-turn & high-value confirmation lock
+
+ALL 15/15 TESTS PASSED!
+==== tests/test_decision_board.py
+PASS typed read-only comparison with distinct objective labels and retained filters
+PASS owner-scoped one-use decision, exact dish selection, separate order consent, replay blocked
+PASS stale board cannot mutate cart
+PASS impossible exact dish recovery with explicit substitute consent and two high-value confirmations
+PASS current allergy profile revalidated at selection
+PASS restaurant closure between comparison and selection
+PASS atomic MCP add and preview enforce explicit constraints and expected cart state
+PASS inline allergy remains binding on later quantity edits and checkout
+PASS explicit cancellation revokes confirmation at backend, not only chat state
+ALL 9 DECISION BOARD CHECKS PASSED
+==== tests/test_final_security.py
+PASS atomic swap: unsafe, diet, budget, ETA and stale failures preserve cart; successful swap invalidates preview
+PASS ABA consent replay (cart edit then restore still invalidates old preview)
+PASS six concurrent placements: exactly one order created
+PASS receipt schema, private owner scope, no direct PII, and tamper detection
+PASS batch/id-less mutations cannot bypass high-value challenge
+PASS group import all-or-nothing; existing cart and unsafe group protected
+PASS repeated group checkout blocked
+PASS restaurant closure between preview and place
+ALL 8 FINAL SECURITY CHECKS PASSED
+==== tests/test_llm_explore.py
+PASS mocked provider read-only plan_meal call with actual safe catalogue results, usage and no writes
+PASS malicious/invalid model tool or override rejected; deterministic read-only fallback
+ALL 2 MOCKED LLM CHECKS PASSED
+==== tests/test_regressions.py
+PASS strict MCP input schema (no string boolean/quantity coercion)
+PASS impossible request, explicit single-constraint relaxation, cart isolation
+PASS address change invalidates old preview
+PASS high-value direct true cannot bypass separate server challenge
+PASS expired confirmation rejection
+PASS current profile revalidation at checkout and quantity edit
+PASS retained budget on multi-turn edit
+PASS actual tool trace and SSE response contract
+ALL 8 REGRESSION CHECKS PASSED
+==== tests/test_release_audit.py
+PASS coordinate validation, address-based ETA, coordinate change invalidates preview
+PASS profile ABA: restoring budget/address cannot resurrect consent
+PASS multi-allergen natural-language exclusions and aliases
+PASS unknown allergy coverage fails closed in MCP and chat
+PASS ambiguous multi-item quantity edit does not mutate cart
+PASS exported receipt verified, tampering and cross-account access rejected via REST and MCP
+ALL 6 RELEASE AUDIT CHECKS PASSED
+==== tests/test_submission_review.py
+PASS: repeat last order, no peanuts leaves cart and order history unchanged
+PASS: repeat last order, allergic to sesame leaves cart and order history unchanged
+PASS: my usual under 1 leaves cart and order history unchanged
+PASS: my usual within 1 minute leaves cart and order history unchanged
+PASS: compatible usual still previews and waits for yes

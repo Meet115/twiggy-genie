@@ -1,0 +1,3 @@
+PASS mocked provider read-only plan_meal call with actual safe catalogue results, usage and no writes
+PASS malicious/invalid model tool or override rejected; deterministic read-only fallback
+ALL 2 MOCKED LLM CHECKS PASSED

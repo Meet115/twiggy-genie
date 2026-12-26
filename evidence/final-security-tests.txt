@@ -1,0 +1,9 @@
+PASS atomic swap: unsafe, diet, budget, ETA and stale failures preserve cart; successful swap invalidates preview
+PASS ABA consent replay (cart edit then restore still invalidates old preview)
+PASS six concurrent placements: exactly one order created
+PASS receipt schema, private owner scope, no direct PII, and tamper detection
+PASS batch/id-less mutations cannot bypass high-value challenge
+PASS group import all-or-nothing; existing cart and unsafe group protected
+PASS repeated group checkout blocked
+PASS restaurant closure between preview and place
+ALL 8 FINAL SECURITY CHECKS PASSED

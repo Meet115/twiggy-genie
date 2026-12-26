@@ -1,0 +1,11 @@
+{
+  "supplied_intent_id": 5,
+  "exact_request_passed": false,
+  "recovery_passed": true,
+  "chosen_dish": "Paneer Butter Masala (Regular)",
+  "quantity": 10,
+  "total": 2885.0,
+  "consent_turns_after_preview": 2,
+  "constraint_violations": 0,
+  "note": "Synthetic follow-up selects an actual substitute. Separate from strict 40-intent score."
+}

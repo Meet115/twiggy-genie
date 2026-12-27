@@ -205,3 +205,18 @@ Run `python tests/test_auth_upgrade.py` for the backend checks, and `python scri
 AI usage addition: ChatGPT redesigned the account UI, implemented token revocation, added API and browser tests and updated CI/docs on 26 December. Review and understand these changes before submission. No hosted deployment or actual browser test pass is claimed for this update.
 
 Post-account-update offline evaluation: 39/40 (97.5%), zero observed constraint violations, 2.98 mean tool calls, 24.90 ms average local latency, 37.66 ms p95, and $0.00 estimated provider cost. All 53 existing functional groups, 3 new auth groups and 2 existing restart groups passed; real raw HTTP MCP smoke passed. The same known exact-intent failure remains. See `evidence/auth-upgrade-evals.txt`. Browser and hosted testing remain unverified.
+### Conversation context & cart replacement update (27 December 2026)
+
+Updated the deterministic agent orchestration (`app/agent.py`, `app/planner.py`, `app/commerce.py`, `app/mcp_server.py`, and `app/static/index.html`) to handle multi-turn meal context and active-cart safety cleanly:
+
+- **Fresh meal constraint reset:** Completely new meal requests (e.g., *“North Indian food”*, *“Light Jain lunch”*) now clear old temporary budget and ETA limits to profile defaults instead of carrying over stale filters.
+- **Persistent safety & follow-up context:** Saved profile diet and allergen restrictions (plus chat-only diet/allergen exclusions) always remain enforced across new meals. Follow-up edits (e.g., *“make it two”*, *“swap for less spicy”*) and same-target retries retain their original limits.
+- **Explicit cart replacement approval:** Existing cart items are never silently overwritten. Requesting a different dish while a cart is active prompts for explicit confirmation before replacing; keeping the old cart retains its original limits, and stale buttons or old confirmations are rejected without leaving a partial/corrupted cart.
+- **Live Render deployment:** Deployed to `https://twiggy-genie-2r6m.onrender.com/` from commit `fc2fe3e` on `main`.
+
+Run the new local verification checks:
+
+```bash
+python tests/test_fresh_meal.py
+python tests/test_cart_replacement.py
+python tests/test_meal_context.py

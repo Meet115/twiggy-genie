@@ -11,7 +11,7 @@ from app.guardrails import check_diet_violation, check_allergen_violation
 
 def plan_meal(user, quantity=1, max_total=None, max_eta_minutes=None, cuisine=None,
               dish_query=None, restaurant_query=None, min_spice=None, max_spice=None,
-              veg_only=False, jain_only=False, exclude_allergens=None, limit=5):
+              veg_only=False, jain_only=False, exclude_allergens=None, limit=5, prefer_savoury=False):
     with get_db() as conn:
         rows = conn.execute('''SELECT d.*, r.name AS restaurant_name, r.cuisine, r.lat, r.lng,
             r.rating AS restaurant_rating, r.is_open FROM dishes d JOIN restaurants r ON r.id=d.restaurant_id
@@ -50,7 +50,7 @@ def plan_meal(user, quantity=1, max_total=None, max_eta_minutes=None, cuisine=No
                 substitutes.append({**option, 'relaxes': hard})
         elif not soft: exact.append(option)
         elif len(soft)==1: near.append(option)
-    exact.sort(key=lambda x: (not x['within_profile_budget'] if max_total is None and quantity == 1 else False, -x['rating'], x['total'], x['eta_minutes'], x['id']))
+    exact.sort(key=lambda x: (prefer_savoury and x['cuisine'] == 'Desserts', not x['within_profile_budget'] if max_total is None and quantity == 1 else False, -x['rating'], x['total'], x['eta_minutes'], x['id']))
     near.sort(key=lambda x: (x['budget_delta'] if x['relaxes']==['budget'] else x['eta_delta'], x['total'], x['id']))
     alternatives = [next((x for x in near if x['relaxes']==[reason]), None) for reason in ('budget','eta')]
     def decision_board(options):

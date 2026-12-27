@@ -585,6 +585,15 @@
             const note = document.createElement("small"); note.textContent = compass.safety_note; panel.appendChild(note);
             botEl.appendChild(panel);
           }
+          if (payload.meta?.cart_replacement) {
+            const panel = document.createElement("div"); panel.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-top:10px";
+            for (const [key, label] of [["replace", "Replace cart & preview"], ["keep", "Keep existing cart"]]) {
+              const btn = document.createElement("button"); btn.className = "sm"; btn.textContent = label;
+              btn.onclick = () => { if (SENDING) return; panel.querySelectorAll("button").forEach(b => b.disabled = true); sendPreset(payload.meta.cart_replacement[key]); };
+              panel.appendChild(btn);
+            }
+            botEl.appendChild(panel);
+          }
           if (payload.meta?.decision_board?.length) {
             const panel = document.createElement("section");
             panel.style.cssText = "margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:12px;display:grid;gap:8px;";

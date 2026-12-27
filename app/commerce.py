@@ -395,6 +395,7 @@ def add_to_cart(
     jain_only: bool = False,
     min_spice: Optional[int] = None,
     max_spice: Optional[int] = None,
+    replace_cart_revision: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Add a dish to the user's cart after running ALL code-level guardrails."""
     qty = int(quantity)
@@ -432,6 +433,13 @@ def add_to_cart(
         if expected_empty and existing_rest:
             return {"ok": False, "code": "CART_CHANGED", "error": "Cart is no longer empty; review it before adding this choice."}
         current = view_cart(user, conn)
+        replacing = replace_cart_revision is not None
+        if replacing and (expected_empty or not current['items'] or current['cart_revision'] != replace_cart_revision):
+            return {'ok': False, 'code': 'CART_CHANGED', 'error': 'Cart changed; review it before replacing.'}
+        if replacing:
+            # Validate the proposed new cart, not the items being replaced.
+            current = {'items': [], 'subtotal': 0, 'eta_minutes': 0}
+            existing_rest = None
         if (max_total is not None or max_eta_minutes is not None or exclude_allergens or veg_only or jain_only or min_spice is not None or max_spice is not None):
             for candidate in [*current['items'], dish_dict]:
                 err = check_allergen_violation(exclude_allergens or [], candidate)
@@ -455,6 +463,10 @@ def add_to_cart(
                 ),
             }
 
+        if replacing:
+            # All validation is complete. Delete and insert in the same transaction.
+            conn.execute("DELETE FROM cart_items WHERE user_id=?", (user["id"],))
+            conn.execute("UPDATE order_confirmations SET used=1 WHERE user_id=? AND used=0", (user["id"],))
         now_iso = datetime.now(timezone.utc).isoformat()
         existing_item = conn.execute(
             "SELECT id, quantity FROM cart_items WHERE user_id = ? AND dish_id = ?",

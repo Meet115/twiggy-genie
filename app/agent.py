@@ -362,6 +362,33 @@ def _run_deterministic_agent(
         "order_placed": False,
     }
 
+    # A replacement offer is scoped to the immediately following turn. It is
+    # not an order confirmation. Old UI buttons carry a nonce to prevent reuse.
+    offer = state.pop('cart_replacement', None)
+    replace_cmd = re.fullmatch(r'replace cart(?: ([a-f0-9]{12}))?', tl)
+    keep_cmd = re.fullmatch(r'keep (?:existing )?cart(?: ([a-f0-9]{12}))?', tl)
+    if replace_cmd or keep_cmd or (offer and (is_explicit_yes(text) or tl in CANCEL_WORDS)):
+        cmd = replace_cmd or keep_cmd
+        if not offer or (cmd and cmd.group(1) and cmd.group(1) != offer['nonce']):
+            if offer: state['cart_replacement'] = offer
+            return ('That cart-replacement offer is no longer active. Request the meal again.', state, meta)
+        if keep_cmd or tl in CANCEL_WORDS:
+            return ('Your existing cart is unchanged. Nothing has been ordered. Review it or request a different meal.', state, meta)
+        plan_args, option = offer['plan'], offer['option']
+        keys = ('max_total', 'max_eta_minutes', 'veg_only', 'jain_only', 'exclude_allergens', 'min_spice', 'max_spice')
+        added = tracer.call('add_to_cart', {'dish_id': option['id'], 'quantity': option['quantity'],
+            'replace_cart_revision': offer['cart_revision'], **{k: plan_args[k] for k in keys if k in plan_args}})
+        if not added.get('ok'):
+            return ('Could not replace the cart: ' + added.get('error', 'Please review your cart.') + ' Nothing has been ordered.', state, meta)
+        state['constraints'] = {k: plan_args[k] for k in ('max_total', 'max_eta_minutes', 'veg_only', 'jain_only', 'exclude_allergens') if k in plan_args}
+        prev = _guarded_preview(tracer, state, added['cart'])
+        if not prev.get('ok'):
+            return ('Cart replaced, but preview failed: ' + prev.get('error', 'Review your cart.') + ' Nothing has been ordered.', state, meta)
+        _set_pending(state, meta, prev)
+        extra = ' This total requires two confirmations.' if prev['requires_high_value_confirm'] else ''
+        budget = f" Above your default budget of ₹{prev['default_budget']:.2f}." if prev['over_default_budget'] else ''
+        return (f"Cart replaced. **Order preview**: {option['quantity']}× {option['name']} from {prev['restaurant_name']}. Total **₹{prev['total']:.2f}**, ETA {prev['eta_minutes']} min. Address: {prev['delivery_address']}.{budget}{extra} Reply **yes** to confirm.", state, meta)
+
     # A board is a read-only offer, not permission to order. Only an exact selection
     # from the active board can add its dish, and it still requires a fresh preview.
     selection = re.fullmatch(r"choose (d\d{4}) ([a-f0-9]{12})", tl)
@@ -755,7 +782,8 @@ def _run_deterministic_agent(
         cuisine = cuisine or llm_hint.get('cuisine')
         query = query or llm_hint.get('dish_query')
     plan_args = {**constraints, "quantity": qty, "cuisine": cuisine, "dish_query": query, "restaurant_query": rest_query,
-                 "min_spice": 3 if wants_spicy else None, "max_spice": 2 if wants_mild else None, "limit": 8}
+                 "min_spice": 3 if wants_spicy else None, "max_spice": 2 if wants_mild else None, "limit": 8,
+                 "prefer_savoury": bool(re.search(r"\b(lunch|dinner|breakfast)\b", tl) and cuisine is None and query is None)}
     if replan:
         plan_args = dict(state["last_plan"])
         if change_budget: plan_args["max_total"] = float(change_budget.group(1))
@@ -793,11 +821,16 @@ def _run_deterministic_agent(
         active_note = " **Active limits:** " + "; ".join(active_limits) + "." if active_limits else ""
         return ("No matching dish meets all your requirements. Your cart is unchanged." + detail + active_note + " Which requirement, other than diet or allergens, would you like to change? For a different meal, select Start fresh (saved profile safety rules still apply).", state, meta)
     best_dish = options[0]
+    if plan_args.get('prefer_savoury') and best_dish['cuisine'] == 'Desserts':
+        meta.update(asked_clarifying_question=True, refused_for_safety=True)
+        return ('Only desserts match the active limits; I did not add them as a meal. Would you like to change the budget or delivery time? Your diet and allergen limits stay active.', state, meta)
     best_rest = {"id": best_dish["restaurant_id"], "name": best_dish["restaurant_name"], "cuisine": best_dish["cuisine"]}
     if has_cart:
-        # Do not silently replace or exceed the budget of an existing cart.
-        meta["asked_clarifying_question"] = True
-        return (f"I found {best_dish['name']} for ₹{best_dish['total']:.2f}. You already have a cart; clear it to start a new order, or say 'make it two' / 'swap'.", state, meta)
+        # Offer explicit replacement; the old cart remains intact until approval.
+        nonce = uuid.uuid4().hex[:12]
+        state['cart_replacement'] = {'nonce': nonce, 'option': best_dish, 'plan': plan_args, 'cart_revision': cart['cart_revision']}
+        meta.update(asked_clarifying_question=True, cart_replacement={'replace': f'replace cart {nonce}', 'keep': f'keep cart {nonce}'})
+        return (f"I found **{best_dish['name']}** for ₹{best_dish['total']:.2f}, ETA {best_dish['eta_minutes']} min. Would you like me to replace your existing cart? Say **replace cart** or **keep cart**. I will show a new preview before ordering.", state, meta)
     add_res = _guarded_add(tracer, plan_args, best_dish["id"], qty)
     if not add_res.get("ok"):
         meta["refused_for_safety"] = True
@@ -896,7 +929,7 @@ def _run_agent_turn(
     if explore and llm_enabled and hint is None: meta['llm_exploration_unavailable'] = True
     if (not explore and LLM_API_KEY and os.getenv("TWIGGY_FORCE_DETERMINISTIC", "0") != "1" and
         meta.get("asked_clarifying_question") and not meta.get("requires_confirmation") and
-        not meta.get("refused_for_safety") and not meta.get("ignored_injection") and
+        not meta.get("refused_for_safety") and not meta.get("ignored_injection") and not meta.get("cart_replacement") and
         tracer.calls and not tracer.calls[-1].get("result", {}).get("items")):
         # The optional provider can propose a better question but cannot call commerce tools.
         # Do not send profile details, cart, addresses, catalogue descriptions or credentials.

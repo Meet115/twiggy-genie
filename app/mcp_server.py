@@ -267,6 +267,7 @@ MCP_TOOLS.append({
         **{k: {"type": "integer", "minimum": 1, "maximum": 5} for k in ("min_spice", "max_spice")},
         **{k: {"type": "boolean"} for k in ("veg_only", "jain_only")},
         "exclude_allergens": {"type": "array", "items": {"type": "string"}},
+        "prefer_savoury": {"type":"boolean", "description":"Rank non-dessert dishes first for meals."},
         "limit": {"type": "integer", "minimum": 1, "maximum": 20}}},
     "outputSchema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "scanned": {"type": "integer"},
         "matching_count": {"type": "integer"}, "options": {"type": "array", "items": {"type": "object"}},
@@ -292,7 +293,7 @@ CONSTRAINT_FIELDS = {"max_total": {"type":"number","minimum":0}, "max_eta_minute
                      "exclude_allergens":{"type":"array","items":{"type":"string"}}, "veg_only":{"type":"boolean"}, "jain_only":{"type":"boolean"}}
 for tool in MCP_TOOLS:
     if tool['name'] == 'add_to_cart':
-        tool['inputSchema']['properties'].update(CONSTRAINT_FIELDS, expected_empty={"type":"boolean"},
+        tool['inputSchema']['properties'].update(CONSTRAINT_FIELDS, expected_empty={"type":"boolean"}, replace_cart_revision={"type":"string", "description":"Only with explicit user permission: atomically replace the cart at this revision from view_cart."},
             min_spice={"type":"integer","minimum":1,"maximum":5},max_spice={"type":"integer","minimum":1,"maximum":5})
     if tool['name'] == 'preview_order':
         tool['inputSchema']['properties'].update(CONSTRAINT_FIELDS, expected_cart_revision={"type":"string"})
@@ -370,7 +371,7 @@ def execute_mcp_tool(user: Dict[str, Any], name: str, arguments: Dict[str, Any])
             dish_id=str(args.get("dish_id", "")),
             quantity=int(args.get("quantity", 1)),
             notes=str(args.get("notes", "")),
-            **{k: args[k] for k in (*CONSTRAINT_FIELDS, "expected_empty", "min_spice", "max_spice") if k in args},
+            **{k: args[k] for k in (*CONSTRAINT_FIELDS, "expected_empty", "min_spice", "max_spice", "replace_cart_revision") if k in args},
         )
     if name == "view_cart":
         return view_cart(user=user)

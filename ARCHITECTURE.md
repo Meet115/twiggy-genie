@@ -48,7 +48,7 @@ sequenceDiagram
     G-->>U: Show total and ask yes
     U->>G: yes
     G->>C: place_order with ID
-    C->>D: BEGIN IMMEDIATE; check user, expiry, current profile, restaurant, cart; consume ID
+    C->>D: BEGIN IMMEDIATE (check user expiry profile cart and consume ID)
     C-->>G: Placed / high-value challenge / rejection
 ```
 

@@ -67,8 +67,6 @@ CUISINE_KEYWORDS = {
     "crab": "Seafood",
     "healthy": "Healthy",
     "salad": "Healthy",
-    "light": "Healthy",
-    "halka": "Healthy",
     "chaat": "Street Food",
     "street food": "Street Food",
     "samosa": "Street Food",
@@ -560,7 +558,8 @@ def _run_deterministic_agent(
     if tl in {"clear cart", "start fresh", "new order"}:
         tracer.call("clear_cart", {})
         state.pop("constraints", None); state.pop("last_plan", None)
-        return ("Cart cleared. What would you like to order?", state, meta)
+        state.pop("pending_requires_high_value", None); state.pop("pending_total", None)
+        return ("Started fresh. Your cart and previous meal restrictions are cleared; your saved diet and allergens still apply. What would you like to order?", state, meta)
     if tl in {"preview cart", "review cart", "checkout", "show cart"} or is_explicit_yes(text):
         if not has_cart:
             meta["asked_clarifying_question"] = True
@@ -785,7 +784,14 @@ def _run_deterministic_agent(
             choices = _present_choices(state, meta, substitutes, plan_args)
             lines = '; '.join(f"{o['quantity']}× {o['name']} from {o['restaurant_name']}: ₹{o['total']:.2f}, {o['eta_minutes']} min{' — above default budget' if not o['within_profile_budget'] else ''} (type `{o['select_command']}`)" for o in choices)
             return ('The exact dish is unavailable under these constraints. **Decision Board — alternative dishes, not added:** ' + lines + '. Would you like one of these substitutes? Your diet, allergen, explicit budget and ETA limits are unchanged.', state, meta)
-        return ("No matching dish meets all your requirements. Your cart is unchanged." + detail + " Which requirement, other than diet or allergens, would you like to change?", state, meta)
+        active_limits = []
+        if plan_args.get("max_total") is not None: active_limits.append(f"total ≤ ₹{plan_args['max_total']:.2f}")
+        if plan_args.get("max_eta_minutes") is not None: active_limits.append(f"ETA ≤ {plan_args['max_eta_minutes']} min")
+        if plan_args.get("jain_only"): active_limits.append("Jain")
+        elif plan_args.get("veg_only"): active_limits.append("vegetarian")
+        if user_allergens: active_limits.append("exclude " + ", ".join(sorted(user_allergens)))
+        active_note = " **Active limits:** " + "; ".join(active_limits) + "." if active_limits else ""
+        return ("No matching dish meets all your requirements. Your cart is unchanged." + detail + active_note + " Which requirement, other than diet or allergens, would you like to change? For a different meal, select Start fresh (saved profile safety rules still apply).", state, meta)
     best_dish = options[0]
     best_rest = {"id": best_dish["restaurant_id"], "name": best_dish["restaurant_name"], "cuisine": best_dish["cuisine"]}
     if has_cart:

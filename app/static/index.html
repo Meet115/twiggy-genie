@@ -226,9 +226,10 @@
   <main>
     <section class="chat-col">
       <div class="suggestions-bar" id="suggestionsBar">
+        <button type="button" class="chip" onclick="startFresh()" title="Clear cart and previous meal restrictions; keep saved diet and allergens">↻ Start fresh</button>
         <div class="chip" onclick="sendPreset('order something spicy under 300 that arrives in 30 minutes, no peanuts')">🌶️ Spicy under ₹300</div>
         <div class="chip" onclick="sendPreset('get me a light jain lunch')">🥗 Light Jain Lunch</div>
-        <div class="chip" onclick="sendPreset('chicken biryani for two')">🍛 Biryani for 2</div>
+        <div class="chip" id="twoPortionChip" onclick="sendPreset('South Indian food for two')">🍛 Meal for 2</div>
         <div class="chip" onclick="sendPreset('kuch meetha under 150')">🍮 Hinglish: Kuch meetha</div>
         <div class="chip" onclick="sendPreset('my usual')">⭐ My Usual</div>
         <div class="chip" onclick="sendPreset('compare something spicy under 300 within 30 minutes')">⚖️ Decision Board</div>
@@ -485,6 +486,11 @@
     container.appendChild(wrap);
     container.scrollTop = container.scrollHeight;
     return wrap;
+  }
+
+  function startFresh() {
+    if (!TOKEN || SENDING) return;
+    if (window.confirm("Start a new meal? This clears your cart and previous meal constraints, but keeps your saved diet and allergens.")) sendPreset("start fresh");
   }
 
   function sendPreset(text) {

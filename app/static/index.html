@@ -226,7 +226,7 @@
   <main>
     <section class="chat-col">
       <div class="suggestions-bar" id="suggestionsBar">
-        <button type="button" class="chip" onclick="startFresh()" title="Clear cart and previous meal restrictions; keep saved diet and allergens">↻ Start fresh</button>
+        <button type="button" class="chip" onclick="startFresh()" title="Clear cart and chat-only restrictions; saved diet and allergens stay. New named meals already reset old budget and ETA limits.">↻ Start fresh</button>
         <div class="chip" onclick="sendPreset('order something spicy under 300 that arrives in 30 minutes, no peanuts')">🌶️ Spicy under ₹300</div>
         <div class="chip" onclick="sendPreset('get me a light jain lunch')">🥗 Light Jain Lunch</div>
         <div class="chip" id="twoPortionChip" onclick="sendPreset('South Indian food for two')">🍛 Meal for 2</div>
@@ -343,7 +343,7 @@
       <div class="field"><label>Delivery coordinates (optional, for more accurate ETA)</label>
         <div style="display:flex;gap:8px"><input id="profLat" type="number" step="any" placeholder="Latitude" aria-label="Latitude" style="min-width:0;width:50%"/><input id="profLng" type="number" step="any" placeholder="Longitude" aria-label="Longitude" style="min-width:0;width:50%"/></div>
         <small style="color:var(--muted)">Set both for your delivery address. Otherwise Twiggy estimates from the city centre.</small></div>
-      <div class="field"><label>Default Budget (₹)</label><input id="profBudget" type="number" /></div>
+      <div class="field"><label for="profBudget">Default Budget (₹)</label><input id="profBudget" type="number" /><small style="color:var(--muted);display:block;margin-top:6px;line-height:1.4">Preference for new meals. A budget you specify in chat is a strict limit; follow-up edits retain that limit. Diet and allergen restrictions remain enforced.</small></div>
       <div style="display:flex;gap:8px;">
         <button class="primary" style="flex:1" onclick="saveProfile()">Save</button>
         <button onclick="document.getElementById('profileModal').classList.add('hidden')">Close</button>

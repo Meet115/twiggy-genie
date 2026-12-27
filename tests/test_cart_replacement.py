@@ -20,12 +20,12 @@ with tempfile.TemporaryDirectory() as tmp:
         def orders(): return c.get('/api/orders',headers=h).json()['orders']
         initial = chat('order something spicy under 300 that arrives in 30 minutes, no peanuts')
         old = initial['cart']; cid = next(t['result']['confirmation_id'] for t in initial['tool_calls'] if t['tool']=='preview_order')
-        offer = chat('get me a light jain lunch')
+        offer = chat('get me a light jain lunch under the same budget and delivery time')
         assert offer['meta']['cart_replacement'] and 'Rice' in offer['reply'], offer['reply']
         assert offer['cart']['cart_revision'] == old['cart_revision'] and not orders()
         kept = chat(offer['meta']['cart_replacement']['keep'])
         assert kept['cart']['cart_revision'] == old['cart_revision']
-        offer2 = chat('get me a light jain lunch')
+        offer2 = chat('get me a light jain lunch under the same budget and delivery time')
         stale = chat(offer['meta']['cart_replacement']['replace'])
         assert 'no longer active' in stale['reply'] and stale['cart']['cart_revision'] == old['cart_revision']
         assert not call('place_order',{'confirmation_id':cid})['ok']
@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert chat('yes')['meta']['order_placed'] and len(orders()) == 1
         # Concurrent cart edit after offer: never erase a changed cart.
         h = account(); initial=chat('order something spicy under 300 that arrives in 30 minutes, no peanuts')
-        offer=chat('get me a light jain lunch')
+        offer=chat('get me a light jain lunch under the same budget and delivery time')
         updated=call('update_cart_item',{'dish_id':initial['cart']['items'][0]['dish_id'],'quantity':2})
         assert updated['ok']
         blocked=chat(offer['meta']['cart_replacement']['replace'])

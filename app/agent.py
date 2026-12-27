@@ -254,6 +254,53 @@ def _extract_dish_keywords(text: str) -> List[str]:
     return list(dict.fromkeys(kws))
 
 
+
+def _starts_new_meal(text: str, previous_plan=None) -> bool:
+    """A distinct food target starts a search, not an edit of the old meal.
+
+    Relative wording deliberately keeps the existing limits. Safety restrictions
+    are never reset by this classifier; only money and delivery time are scoped.
+    Unknown/ambiguous language defaults to retaining limits.
+    """
+    tl = text.strip().lower()
+    if re.search(r"\b(?:same|previous|earlier|another|else|instead|swap|replace|change|edit|make it|double|repeat|usual|keep|still|less spicy|more spicy|not spicy)\b", tl):
+        return False
+    cuisine = _extract_cuisine(tl)
+    keywords = _extract_dish_keywords(tl)
+    query = keywords[0] if keywords and keywords[0] != 'dessert' else None
+    if query in _CATALOGUE_NAMES:
+        cuisine = None
+    meal = bool(re.search(r"\b(?:lunch|dinner|breakfast|meal|snack|jain food)\b", tl))
+    spicy = bool(re.search(r"\b(?:spicy|teekha|hot|masaledar)\b", tl))
+    mild = bool(re.search(r"\b(?:light|mild|halka)\b", tl))
+    if not (cuisine or query or meal or spicy or mild):
+        return False
+    if re.search(r"\b(?:new|different)\s+(?:meal|order)\b", tl):
+        return True
+    if previous_plan:
+        # A repeated target is a retry, not permission to relax its limits.
+        target = (cuisine, query, 3 if spicy else None, 2 if mild else None,
+                  bool(re.search(r"\b(?:lunch|dinner|breakfast)\b", tl) and cuisine is None and query is None),
+                  bool(re.search(r"\bjain\b", tl)))
+        old_target = (previous_plan.get('cuisine'), previous_plan.get('dish_query'), previous_plan.get('min_spice'),
+                      previous_plan.get('max_spice'), bool(previous_plan.get('prefer_savoury')),
+                      bool(previous_plan.get('jain_only')))
+        if target[:5] == old_target[:5] and (not target[5] or old_target[5]):
+            return False
+    return True
+
+
+def _meal_limit_note(plan, user):
+    """Explain default preference versus explicit limits in every new search."""
+    cap, eta = plan.get('max_total'), plan.get('max_eta_minutes')
+    budget = (f"total ≤ ₹{cap:.2f}" if cap is not None else
+              f"profile budget preference ₹{user['budget']:.2f}")
+    timing = f"ETA ≤ {eta} min" if eta is not None else "no explicit ETA limit"
+    safety = "Jain" if plan.get('jain_only') else "vegetarian" if plan.get('veg_only') else user['diet']
+    exclusions = plan.get('exclude_allergens') or []
+    return f" **Meal limits:** {budget}; {timing}; {safety}" + ("; exclude " + ", ".join(exclusions) if exclusions else "") + "."
+
+
 def _is_ambiguous_request(text: str, has_cart: bool) -> Tuple[bool, Optional[str]]:
     tl = text.strip().lower()
     vague_phrases = {
@@ -261,7 +308,7 @@ def _is_ambiguous_request(text: str, has_cart: bool) -> Tuple[bool, Optional[str
         "kuch acha", "order food", "eat", "i'm hungry", "what should i eat", "recommend",
         "something good", "suggest something", "lunch", "dinner", "breakfast",
     }
-    if tl in vague_phrases or (len(tl.split()) <= 2 and _extract_cuisine(tl) is None and not _extract_dish_keywords(tl) and "usual" not in tl and "track" not in tl and "cancel" not in tl):
+    if tl in vague_phrases or (len(tl.split()) <= 2 and _extract_cuisine(tl) is None and not _extract_dish_keywords(tl) and not re.search(r"\b(?:spicy|teekha|mild|halka|light|jain)\b", tl) and "usual" not in tl and "track" not in tl and "cancel" not in tl):
         if "make it" in tl or "two" in tl or "double" in tl:
             if not has_cart:
                 return True, "Your cart is currently empty — what dish would you like me to add two of?"
@@ -373,6 +420,7 @@ def _run_deterministic_agent(
             if offer: state['cart_replacement'] = offer
             return ('That cart-replacement offer is no longer active. Request the meal again.', state, meta)
         if keep_cmd or tl in CANCEL_WORDS:
+            state.pop('last_plan', None)
             return ('Your existing cart is unchanged. Nothing has been ordered. Review it or request a different meal.', state, meta)
         plan_args, option = offer['plan'], offer['option']
         keys = ('max_total', 'max_eta_minutes', 'veg_only', 'jain_only', 'exclude_allergens', 'min_spice', 'max_spice')
@@ -405,6 +453,7 @@ def _run_deterministic_agent(
         if not result.get('ok'):
             meta['refused_for_safety'] = True
             return (result['error'], state, meta)
+        state['constraints'] = {k: plan_args[k] for k in ('max_total', 'max_eta_minutes', 'veg_only', 'jain_only', 'exclude_allergens') if k in plan_args}
         prev = _guarded_preview(tracer, state, result['cart'])
         if not prev.get('ok'):
             return (prev['error'], state, meta)
@@ -568,17 +617,20 @@ def _run_deterministic_agent(
     # --- 4. Multi-turn cart edits ("make it two", "swap ...") ---
     cart = tracer.call("view_cart", {})
     has_cart = bool(cart.get("items"))
+    new_meal = _starts_new_meal(tl, state.get("last_plan"))
+    cart_edit = bool(re.search(r"\bmake it\s+|\bswap\b", tl) and not explore_only)
     if has_cart:
         active = state.setdefault('constraints', {})
         if re.search(r"(?<!non-)(?<!non )\b(?:vegetarian|veg)\b", tl): active['veg_only'] = True
         if re.search(r"\bjain\b", tl): active['jain_only'] = True
         cap_now, eta_now = _extract_max_price(text), _extract_max_eta(text)
-        if cap_now is not None: active['max_total'] = cap_now
-        if eta_now is not None: active['max_eta_minutes'] = eta_now
+        # A new search must not replace the existing cart's price/ETA limits.
+        if cart_edit and cap_now is not None: active['max_total'] = cap_now
+        if cart_edit and eta_now is not None: active['max_eta_minutes'] = eta_now
     if has_cart and _request_allergens(tl):
         restrictions = state.setdefault("constraints", {})
         restrictions["exclude_allergens"] = sorted(set(restrictions.get("exclude_allergens", [])) | _request_allergens(tl))
-        if any(check_allergen_violation(restrictions["exclude_allergens"], item) for item in cart["items"]) and "swap" not in tl:
+        if any(check_allergen_violation(restrictions["exclude_allergens"], item) for item in cart["items"]) and "swap" not in tl and not new_meal:
             meta.update(asked_clarifying_question=True, refused_for_safety=True)
             return ("Your cart has items that do not meet the new allergy restriction. Would you like to swap or clear them? I won't order this cart.", state, meta)
 
@@ -633,6 +685,7 @@ def _run_deterministic_agent(
         res = tracer.call("update_cart_item", {"dish_id": target["dish_id"], "quantity": new_qty})
         if not res.get("ok"): return (res.get("error", "Unable to edit cart."), state, meta)
         if cap is not None: state.setdefault("constraints", {})["max_total"] = cap
+        state.pop("last_plan", None)
         prev = _guarded_preview(tracer, state, res["cart"])
         if prev.get("ok"):
             state["pending_confirmation_id"] = prev["confirmation_id"]
@@ -681,6 +734,7 @@ def _run_deterministic_agent(
         if not added.get("ok"):
             return (added.get("error", "Swap failed."), state, meta)
         if cap is not None: state.setdefault("constraints", {})["max_total"] = cap
+        state.pop("last_plan", None)
         prev = _guarded_preview(tracer, state, added["cart"])
         if prev.get("ok"):
             state["pending_confirmation_id"] = prev["confirmation_id"]
@@ -708,6 +762,8 @@ def _run_deterministic_agent(
     # --- 6. Parse constraints from user message ---
     user_allergens = set(normalize_allergen_list(user.get("allergens", [])))
     user_allergens.update(_request_allergens(tl))
+    prior = state.get("constraints", {})
+    user_allergens.update(prior.get("exclude_allergens", []))
     untracked = user_allergens - CATALOGUE_ALLERGENS
     if untracked:
         meta.update(asked_clarifying_question=True, refused_for_safety=True)
@@ -762,18 +818,19 @@ def _run_deterministic_agent(
         kw, alg = requested_allergen
         meta["refused_for_safety"] = True
         return (f"I cannot add **{kw}** because your profile or request excludes **{alg}**. Would you like an alternative without that listed allergen?", state, meta)
-    # Carry explicit constraints across edits and subsequent choice requests. A fresh order can use 'start fresh'.
-    prior = state.get("constraints", {}) if not any(w in tl for w in ("start fresh", "new order")) else {}
-    if max_price is None: max_price = prior.get("max_total")
-    if max_eta is None: max_eta = prior.get("max_eta_minutes")
-    user_allergens.update(prior.get("exclude_allergens", []))
+    # Price/ETA belong to a meal. A clearly different food request uses the
+    # profile budget preference and no explicit ETA unless the user supplies one.
+    # Relative requests keep the latest search limits; safety stays sticky.
+    search_prior = state.get("last_plan") or prior
+    if not new_meal:
+        if max_price is None: max_price = search_prior.get("max_total")
+        if max_eta is None: max_eta = search_prior.get("max_eta_minutes")
     veg_req = veg_req or prior.get("veg_only", False)
     jain_req = jain_req or prior.get("jain_only", False)
     if not 1 <= qty <= 50:
         meta["asked_clarifying_question"] = True
         return ("How many portions, from 1 to 50?", state, meta)
     constraints = {"max_total": max_price, "max_eta_minutes": max_eta, "veg_only": veg_req, "jain_only": jain_req, "exclude_allergens": sorted(user_allergens)}
-    state["constraints"] = constraints
     query = dish_kws[0] if dish_kws and dish_kws[0] != "dessert" else None
     if query in _CATALOGUE_NAMES: cuisine = None
     # Model suggestions may narrow an explicitly read-only explore request. They
@@ -790,17 +847,26 @@ def _run_deterministic_agent(
         if change_eta: plan_args["max_eta_minutes"] = int(change_eta.group(1))
         qty = plan_args["quantity"]
         constraints = {k: plan_args.get(k) for k in ("max_total", "max_eta_minutes", "veg_only", "jain_only", "exclude_allergens")}
-        user_allergens = set(constraints.get("exclude_allergens") or [])
+        # Revalidate retained search restrictions against any newly stated safety.
+        constraints['exclude_allergens'] = sorted(set(constraints.get('exclude_allergens') or []) | set(prior.get('exclude_allergens', [])) | set(user.get('allergens', [])))
+        constraints['veg_only'] = bool(constraints.get('veg_only') or prior.get('veg_only') or user.get('diet') in ('veg','jain'))
+        constraints['jain_only'] = bool(constraints.get('jain_only') or prior.get('jain_only') or user.get('diet') == 'jain')
+        plan_args.update(constraints)
+        user_allergens = set(constraints['exclude_allergens'])
+    # Search state is distinct from the accepted cart. Only commit new price/ETA
+    # to an existing cart when its replacement is approved.
+    if not has_cart:
         state["constraints"] = constraints
     state["last_plan"] = plan_args
     plan = tracer.call("plan_meal", plan_args)
     meta["meal_compass"] = {k: plan.get(k) for k in ("scanned", "matching_count", "exclusion_counts", "near_misses", "safety_note")}
     options = plan.get("options", [])
+    limit_note = _meal_limit_note(plan_args, user)
     compare = bool(re.search(r"\b(compare|explore|show options|show choices|show alternatives)\b", tl))
     if (compare or explore_only) and options:
         choices = _present_choices(state, meta, plan.get('decision_choices', []), plan_args)
         lines = '; '.join(f"{', '.join(o['decision_labels'])}: {o['name']} ₹{o['total']:.2f}, {o['eta_minutes']} min{' — above default budget' if not o['within_profile_budget'] else ''} (type `{o['select_command']}`)" for o in choices)
-        return ('**Decision Board** — nothing added. ' + lines + '. Choose one to see an order preview.', state, meta)
+        return ('**Decision Board** — nothing added. ' + lines + '. Choose one to see an order preview.' + limit_note, state, meta)
     if not options:
         meta["asked_clarifying_question"] = True
         meta["refused_for_safety"] = True
@@ -812,14 +878,8 @@ def _run_deterministic_agent(
             choices = _present_choices(state, meta, substitutes, plan_args)
             lines = '; '.join(f"{o['quantity']}× {o['name']} from {o['restaurant_name']}: ₹{o['total']:.2f}, {o['eta_minutes']} min{' — above default budget' if not o['within_profile_budget'] else ''} (type `{o['select_command']}`)" for o in choices)
             return ('The exact dish is unavailable under these constraints. **Decision Board — alternative dishes, not added:** ' + lines + '. Would you like one of these substitutes? Your diet, allergen, explicit budget and ETA limits are unchanged.', state, meta)
-        active_limits = []
-        if plan_args.get("max_total") is not None: active_limits.append(f"total ≤ ₹{plan_args['max_total']:.2f}")
-        if plan_args.get("max_eta_minutes") is not None: active_limits.append(f"ETA ≤ {plan_args['max_eta_minutes']} min")
-        if plan_args.get("jain_only"): active_limits.append("Jain")
-        elif plan_args.get("veg_only"): active_limits.append("vegetarian")
-        if user_allergens: active_limits.append("exclude " + ", ".join(sorted(user_allergens)))
-        active_note = " **Active limits:** " + "; ".join(active_limits) + "." if active_limits else ""
-        return ("No matching dish meets all your requirements. Your cart is unchanged." + detail + active_note + " Which requirement, other than diet or allergens, would you like to change? For a different meal, select Start fresh (saved profile safety rules still apply).", state, meta)
+        active_note = limit_note.replace('**Meal limits:**', '**Active limits:**')
+        return ("No matching dish meets all your requirements. Your cart is unchanged." + detail + active_note + " Which requirement, other than diet or allergens, would you like to change? A different named meal starts with your profile budget preference and no old ETA cap; Start fresh also clears the cart and chat-only restrictions (saved safety rules still apply).", state, meta)
     best_dish = options[0]
     if plan_args.get('prefer_savoury') and best_dish['cuisine'] == 'Desserts':
         meta.update(asked_clarifying_question=True, refused_for_safety=True)
@@ -830,12 +890,13 @@ def _run_deterministic_agent(
         nonce = uuid.uuid4().hex[:12]
         state['cart_replacement'] = {'nonce': nonce, 'option': best_dish, 'plan': plan_args, 'cart_revision': cart['cart_revision']}
         meta.update(asked_clarifying_question=True, cart_replacement={'replace': f'replace cart {nonce}', 'keep': f'keep cart {nonce}'})
-        return (f"I found **{best_dish['name']}** for ₹{best_dish['total']:.2f}, ETA {best_dish['eta_minutes']} min. Would you like me to replace your existing cart? Say **replace cart** or **keep cart**. I will show a new preview before ordering.", state, meta)
+        return (f"I found **{best_dish['name']}** for ₹{best_dish['total']:.2f}, ETA {best_dish['eta_minutes']} min." + (" This exceeds your profile budget preference." if not best_dish['within_profile_budget'] else "") + " Would you like me to replace your existing cart? Say **replace cart** or **keep cart**. I will show a new preview before ordering." + limit_note, state, meta)
     add_res = _guarded_add(tracer, plan_args, best_dish["id"], qty)
     if not add_res.get("ok"):
         meta["refused_for_safety"] = True
         return (f"Blocked by safety guardrail: {add_res.get('error')}", state, meta)
 
+    state["constraints"] = constraints
     prev = _guarded_preview(tracer, state, add_res["cart"])
     if not prev.get("ok"):
         return (f"Couldn't preview order: {prev.get('error')}", state, meta)
@@ -869,7 +930,7 @@ def _run_deterministic_agent(
         f"• Subtotal: ₹{prev['subtotal']:.2f} | GST (5%): ₹{prev['tax']:.2f} | Delivery: ₹{prev['delivery_fee']:.2f}\n"
         f"• **Total: ₹{prev['total']:.2f}** • ETA: **~{prev['eta_minutes']} min** • Address: {prev['delivery_address']}"
         + (f"\n⚠ Above your default profile budget of ₹{user['budget']:.2f}." if prev["total"] > user["budget"] else "")
-        + hv_warn
+        + "\n" + limit_note.strip() + hv_warn
     )
     return reply, state, meta
 
